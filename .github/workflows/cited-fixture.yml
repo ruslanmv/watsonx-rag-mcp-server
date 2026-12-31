@@ -1,0 +1,47 @@
+name: Verify current synthetic citations
+on:
+  pull_request:
+    branches: [ultimate]
+    paths:
+      - 'server.py'
+      - 'cited_fixture.py'
+      - 'tests/test_cited_manual.py'
+      - 'tests/paired_inspector.py'
+      - 'docs/cited-fixture.md'
+      - '.github/workflows/cited-fixture.yml'
+permissions:
+  contents: read
+jobs:
+  paired:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: ruslanmv/mcp-inspector-server
+          ref: bb1fff4b439a044be3a0260608f713e5b140d454
+          path: .fixture/inspector
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: agent-matrix/matrixlab
+          ref: 636e32ecdaab58a944eb3844515d2562e1c638f2
+          path: .fixture/lab
+          sparse-checkout: hf/app
+          persist-credentials: false
+      - name: Run isolated checks
+        run: |
+          npm ci --prefix .fixture/inspector --ignore-scripts --no-audit --no-fund
+          npm run build --prefix .fixture/inspector
+          export MATRIX_INSPECTOR_ROOT="$PWD/.fixture/inspector" MATRIXLAB_ROOT="$PWD/.fixture/lab/hf"
+          python -m pip install pytest pytest-asyncio fastapi 'mcp>=1.23,<2'
+          python -m pytest -v tests/test_cited_manual.py
