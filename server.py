@@ -325,31 +325,28 @@ def chat_with_manual(query: str) -> str:
     Relies on the globally initialized pdf_collection.
     """
     global pdf_collection
-    logging.info("Received RAG query: %r", query)
+    logging.info("Received a manual question")
 
     if pdf_collection is None:
         logging.error("Vector DB collection is not available. Initialization might have failed.")
         return "Error: The document database is not ready. Please check server logs."
 
     try:
-        logging.info("Querying Vector DB ('%s') for top %d results...", pdf_collection.name, NUM_RESULTS_RAG)
+        logging.info("Retrieving up to %d manual passages", NUM_RESULTS_RAG)
         results = pdf_collection.query(
             query_texts=[query],
             n_results=NUM_RESULTS_RAG,
             include=['documents'] # Requesting documents for context
         )
-    except Exception as e:
-        logging.error("Error querying ChromaDB: %s", e, exc_info=True)
+    except Exception:
+        logging.error("Manual retrieval failed")
         return f"Error: Could not retrieve information from the document database."
 
     # Process results to create context string
     retrieved_docs = results.get('documents', [[]])[0] # Get list of docs for the first query
-    # Inside chat_with_manual, after getting retrieved_docs
-    logging.info(f"Retrieved documents: {retrieved_docs}") # Log the actual content
-
 
     if not retrieved_docs:
-        logging.warning("No relevant documents found in Vector DB for query: %r", query)
+        logging.warning("No relevant manual passages")
         # Decide fallback: Answer without context or return specific message
         # context_string = "No relevant context found in the provided documents."
         # For this example, let's return a message indicating no context was found
@@ -373,9 +370,6 @@ def chat_with_manual(query: str) -> str:
     Answer:
     """
     logging.info("Constructed prompt for Watsonx.ai (length: %d chars)", len(prompt_template))
-    # Avoid logging excessively long prompts unless debugging
-    logging.debug("Prompt:\n%s", prompt_template)
-    logging.info("Prompt:\n%s", prompt_template)
     # Define generation parameters for Watsonx.ai
     params = {
         GenParams.DECODING_METHOD: "greedy",
@@ -394,7 +388,7 @@ def chat_with_manual(query: str) -> str:
             first_result = resp["results"][0]
             if isinstance(first_result, dict) and "generated_text" in first_result:
                 answer = first_result["generated_text"].strip()
-                logging.info("Received Watsonx.ai response: %r", answer)
+                logging.info("Received a generated answer")
                 # Simple post-processing: remove incomplete sentences if ending with '...' or similar common truncation markers
                 if answer.endswith("..."):
                      last_period = answer.rfind('.')
@@ -402,13 +396,13 @@ def chat_with_manual(query: str) -> str:
                          answer = answer[:last_period+1]
                 return answer
             else:
-                 logging.error("Watsonx.ai response structure unexpected ('generated_text' missing): %s", first_result)
+                 logging.error("Missing generated text")
                  return "Error: Received an unexpected response format from the AI model (Detail 1)."
         else:
-             logging.error("Watsonx.ai response structure unexpected (main structure): %s", resp)
+             logging.error("Unexpected model response format")
              return "Error: Received an unexpected response format from the AI model (Detail 2)."
-    except Exception as e:
-        logging.error("Watsonx.ai inference error: %s", e, exc_info=True)
+    except Exception:
+        logging.error("Manual inference failed")
         return f"Error: Failed to generate an answer due to an AI model issue."
 
 # --- Main Execution (Unchanged) ---
